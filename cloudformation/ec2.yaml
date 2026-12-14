@@ -1,0 +1,618 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >
+  
+Description: >
+  Secure, highly available and scalable multi-AZ AWS application
+  infrastructure provisioned using CloudFormation Infrastructure
+  as Code (IaC). Integrates private EC2 application servers,
+  an internet-facing Application Load Balancer, EC2 Launch
+  Templates, Auto Scaling, automated application provisioning,
+  private S3 Gateway Endpoint connectivity, bastion-based SSH
+  access, controlled AMI version management, IMDSv2 enforcement,
+  encrypted EBS storage and security group-based network segmentation.
+
+Parameters:
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing project VPC
+
+  PublicSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet in AZ1 for ALB
+
+  PublicSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet in AZ2 for ALB
+
+  PrivateSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Private application subnet in AZ1
+
+  PrivateSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Private application subnet in AZ2
+
+  PrivateRouteTable1Id:
+    Type: String
+    Description: Existing private application route table in AZ1
+
+  PrivateRouteTable2Id:
+    Type: String
+    Description: Existing private application route table in AZ2
+
+  BastionSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Existing bastion security group
+
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: bastion
+    Description: Existing EC2 SSH key pair
+
+  LatestAmiId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-081aabab07ca5f9f3
+    Description: Approved Amazon Linux 2023 AMI pinned to prevent unintended replacement
+
+Resources:
+
+  # S3 Gateway Endpoint
+
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VpcId
+      VpcEndpointType: Gateway
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      RouteTableIds:
+        - !Ref PrivateRouteTable1Id
+        - !Ref PrivateRouteTable2Id
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowAmazonLinuxRepositoryAccess
+            Effect: Allow
+            Principal: '*'
+            Action:
+              - s3:GetObject
+            Resource:
+              - !Sub arn:${AWS::Partition}:s3:::al2023-repos-${AWS::Region}-*/*
+
+  # Application Security Groups
+
+  App1SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow SSH from bastion server
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref BastionSecurityGroupId
+          Description: SSH from bastion only
+      Tags:
+        - Key: Name
+          Value: App1-SG
+
+  App2SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow ICMP echo requests from App1
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: icmp
+          FromPort: 8
+          ToPort: 0
+          SourceSecurityGroupId: !Ref App1SecurityGroup
+          Description: Ping from App1 only
+      Tags:
+        - Key: Name
+          Value: App2-SG
+
+  App2SSHIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref App2SecurityGroup
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      SourceSecurityGroupId: !Ref BastionSecurityGroupId
+      Description: Allow SSH from bastion only
+
+  # ALB Security Group
+
+  ALBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow public HTTP traffic to ALB
+      VpcId: !Ref VpcId
+
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Allow public HTTP traffic
+
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          DestinationSecurityGroupId: !Ref App1SecurityGroup
+          Description: HTTP traffic to App Server 1
+
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          DestinationSecurityGroupId: !Ref App2SecurityGroup
+          Description: HTTP traffic to App Server 2
+
+      Tags:
+        - Key: Name
+          Value: ALB-SG
+        - Key: ManagedBy
+          Value: CloudFormation
+  # Shared Auto Scaling Application Security Group
+
+  AutoScalingAppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for Auto Scaling application servers
+      VpcId: !Ref VpcId
+
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref BastionSecurityGroupId
+          Description: Allow SSH from bastion only
+
+      Tags:
+        - Key: Name
+          Value: AutoScaling-App-SG
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Allow HTTP traffic from ALB to Auto Scaling instances
+
+  AutoScalingAppHTTPIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref AutoScalingAppSecurityGroup
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref ALBSecurityGroup
+      Description: Allow HTTP from ALB only
+
+  # Allow outbound HTTP from ALB to Auto Scaling instances
+
+  ALBToAutoScalingAppEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref ALBSecurityGroup
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      DestinationSecurityGroupId: !Ref AutoScalingAppSecurityGroup
+      Description: Allow HTTP to Auto Scaling application servers
+
+
+
+  # Allow HTTP from ALB to private application servers
+
+  App1HTTPIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref App1SecurityGroup
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref ALBSecurityGroup
+      Description: Allow HTTP from ALB only
+
+  App2HTTPIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref App2SecurityGroup
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref ALBSecurityGroup
+      Description: Allow HTTP from ALB only
+
+
+  # EC2 Launch Template for Auto Scaling
+
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: t3.micro
+        KeyName: !Ref KeyName
+
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: false
+            Groups:
+              - !Ref AutoScalingAppSecurityGroup
+            DeleteOnTermination: true
+
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+
+        Monitoring:
+          Enabled: false
+
+        UserData:
+          Fn::Base64: |
+            #!/bin/bash
+            set -euxo pipefail
+
+            exec > >(tee /var/log/user-data.log) 2>&1
+
+            # Install Apache HTTP Server
+            dnf install -y httpd
+
+            # Obtain instance metadata using IMDSv2
+            TOKEN=$(curl -fsS -X PUT \
+              "http://169.254.169.254/latest/api/token" \
+              -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
+
+            INSTANCE_ID=$(curl -fsS \
+              -H "X-aws-ec2-metadata-token: $TOKEN" \
+              http://169.254.169.254/latest/meta-data/instance-id)
+
+            AZ=$(curl -fsS \
+              -H "X-aws-ec2-metadata-token: $TOKEN" \
+              http://169.254.169.254/latest/meta-data/placement/availability-zone)
+
+            # Generate dynamic application content
+            cat > /var/www/html/index.html <<EOF
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <title>AWS Auto Scaling Project</title>
+            </head>
+            <body>
+              <h1>Hello from Auto Scaling Application Server</h1>
+              <p>Instance ID: $INSTANCE_ID</p>
+              <p>Availability Zone: $AZ</p>
+              <p>Infrastructure: AWS CloudFormation</p>
+              <p>Compute: EC2 Auto Scaling</p>
+              <p>Security: IMDSv2 and Encrypted EBS</p>
+            </body>
+            </html>
+            EOF
+
+            # Enable and start Apache
+            systemctl enable --now httpd
+
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: AutoScaling-App-Server
+              - Key: Environment
+                Value: Development
+              - Key: ManagedBy
+                Value: CloudFormation
+
+          - ResourceType: volume
+            Tags:
+              - Key: Name
+                Value: AutoScaling-App-Volume
+              - Key: ManagedBy
+                Value: CloudFormation
+
+      TagSpecifications:
+        - ResourceType: launch-template
+          Tags:
+            - Key: Name
+              Value: Project-App-Launch-Template
+            - Key: ManagedBy
+              Value: CloudFormation
+
+
+  # Private EC2 Application Servers
+
+  AppInstance1:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref LatestAmiId
+      KeyName: !Ref KeyName
+
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: false
+          DeviceIndex: '0'
+          SubnetId: !Ref PrivateSubnet1Id
+          GroupSet:
+            - !Ref App1SecurityGroup
+
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+
+      Tags:
+        - Key: Name
+          Value: App-Server-1
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  AppInstance2:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref LatestAmiId
+      KeyName: !Ref KeyName
+
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: false
+          DeviceIndex: '0'
+          SubnetId: !Ref PrivateSubnet2Id
+          GroupSet:
+            - !Ref App2SecurityGroup
+
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+
+      Tags:
+        - Key: Name
+          Value: App-Server-2
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Application Load Balancer
+
+  ApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: project-app-alb
+      Type: application
+      Scheme: internet-facing
+      IpAddressType: ipv4
+
+      Subnets:
+        - !Ref PublicSubnet1Id
+        - !Ref PublicSubnet2Id
+
+      SecurityGroups:
+        - !Ref ALBSecurityGroup
+
+      LoadBalancerAttributes:
+        - Key: deletion_protection.enabled
+          Value: 'false'
+        - Key: routing.http.drop_invalid_header_fields.enabled
+          Value: 'true'
+
+      Tags:
+        - Key: Name
+          Value: Project-Application-ALB
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Target Group
+
+  AppTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: project-app-tg
+      VpcId: !Ref VpcId
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+
+      HealthCheckEnabled: true
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: traffic-port
+      HealthCheckPath: /
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+
+      Matcher:
+        HttpCode: '200'
+
+      Targets:
+        - Id: !Ref AppInstance1
+          Port: 80
+        - Id: !Ref AppInstance2
+          Port: 80
+
+      TargetGroupAttributes:
+        - Key: load_balancing.algorithm.type
+          Value: round_robin
+        - Key: stickiness.enabled
+          Value: 'false'
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
+
+      Tags:
+        - Key: Name
+          Value: Project-App-Target-Group
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # HTTP Listener
+
+  ALBHTTPListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    DependsOn:
+      - App1HTTPIngress
+      - App2HTTPIngress
+    Properties:
+      LoadBalancerArn: !Ref ApplicationLoadBalancer
+      Protocol: HTTP
+      Port: 80
+
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref AppTargetGroup
+
+
+  # CPU Target Tracking Scaling Policy
+
+  # Multi-AZ EC2 Auto Scaling Group
+
+  AppAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+
+    DependsOn:
+      - S3GatewayEndpoint
+      - AutoScalingAppHTTPIngress
+      - ALBToAutoScalingAppEgress
+      - ALBHTTPListener
+
+    Properties:
+      VPCZoneIdentifier:
+        - !Ref PrivateSubnet1Id
+        - !Ref PrivateSubnet2Id
+
+      LaunchTemplate:
+        LaunchTemplateId: !Ref AppLaunchTemplate
+        Version: !GetAtt AppLaunchTemplate.LatestVersionNumber
+
+      MinSize: '1'
+      DesiredCapacity: '1'
+      MaxSize: '2'
+
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+      DefaultInstanceWarmup: 300
+
+      TargetGroupARNs:
+        - !Ref AppTargetGroup
+
+      Tags:
+        - Key: Name
+          Value: AutoScaling-App-Server
+          PropagateAtLaunch: true
+
+        - Key: Environment
+          Value: Development
+          PropagateAtLaunch: true
+
+        - Key: ManagedBy
+          Value: CloudFormation
+          PropagateAtLaunch: true
+
+        - Key: Application
+          Value: Project-Web-App
+          PropagateAtLaunch: true
+
+
+
+
+  AppScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AppAutoScalingGroup
+      PolicyType: TargetTrackingScaling
+
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+
+        TargetValue: 70.0
+        DisableScaleIn: false
+
+
+
+Outputs:
+
+  AppInstance1Id:
+    Description: Application server 1 instance ID
+    Value: !Ref AppInstance1
+
+  AppInstance1PrivateIP:
+    Description: Application server 1 private IP
+    Value: !GetAtt AppInstance1.PrivateIp
+
+  AppInstance2Id:
+    Description: Application server 2 instance ID
+    Value: !Ref AppInstance2
+
+  AppInstance2PrivateIP:
+    Description: Application server 2 private IP
+    Value: !GetAtt AppInstance2.PrivateIp
+
+  App1SecurityGroupId:
+    Description: Application server 1 security group
+    Value: !Ref App1SecurityGroup
+
+  App2SecurityGroupId:
+    Description: Application server 2 security group
+    Value: !Ref App2SecurityGroup
+
+  S3GatewayEndpointId:
+    Description: S3 Gateway VPC Endpoint ID
+    Value: !Ref S3GatewayEndpoint
+
+  ApprovedAmiId:
+    Description: Approved Amazon Linux 2023 AMI used by application servers
+    Value: !Ref LatestAmiId
+
+  ALBSecurityGroupId:
+    Description: Application Load Balancer security group
+    Value: !Ref ALBSecurityGroup
+
+  ALBArn:
+    Description: Application Load Balancer ARN
+    Value: !Ref ApplicationLoadBalancer
+
+  ALBDNSName:
+    Description: Application Load Balancer DNS name
+    Value: !GetAtt ApplicationLoadBalancer.DNSName
+
+  ALBURL:
+    Description: Public application URL
+    Value: !Sub 'http://${ApplicationLoadBalancer.DNSName}'
+
+  TargetGroupArn:
+    Description: Application target group ARN
+    Value: !Ref AppTargetGroup
+
+  HTTPListenerArn:
+    Description: HTTP listener ARN
+    Value: !Ref ALBHTTPListener

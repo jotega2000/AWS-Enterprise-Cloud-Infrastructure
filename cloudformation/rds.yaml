@@ -1,0 +1,262 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >
+  Secure and cost-conscious Amazon RDS MySQL infrastructure
+  provisioned using AWS CloudFormation Infrastructure as Code.
+  Integrates isolated database subnets across two Availability
+  Zones, security group-based access control, encrypted gp3
+  storage, private database connectivity, TLS enforcement,
+  automated backups and secure credential management.
+
+# ============================================================
+# PARAMETERS
+# ============================================================
+
+Parameters:
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing application VPC
+
+  PrivateDBSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Private database subnet in the first AZ
+
+  PrivateDBSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Private database subnet in the second AZ
+
+  App1SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: First application server security group
+
+  App2SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Second application server security group
+
+  AutoScalingAppSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Auto Scaling application security group
+
+  DBInstanceIdentifier:
+    Type: String
+    Default: project-mysql-db
+
+  DBName:
+    Type: String
+    Default: projectdb
+
+  DBInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues:
+      - db.t4g.micro
+      - db.t3.micro
+
+  DBEngineVersion:
+    Type: String
+    Default: '8.4.13'
+
+  DBAllocatedStorage:
+    Type: Number
+    Default: 20
+    MinValue: 20
+    MaxValue: 100
+
+  DBMasterUsername:
+    Type: String
+    Default: dbadmin
+    AllowedPattern: '[a-zA-Z][a-zA-Z0-9]*'
+    MinLength: 1
+    MaxLength: 16
+
+  DBMasterPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    MaxLength: 41
+    Description: Secure database password supplied at deployment
+
+# ============================================================
+# RESOURCES
+# ============================================================
+
+Resources:
+
+  # ----------------------------------------------------------
+  # PRIVATE DATABASE SUBNET GROUP
+  # ----------------------------------------------------------
+
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: 
+        "Isolated database subnets across two Availability Zones"
+      SubnetIds:
+        - !Ref PrivateDBSubnet1Id
+        - !Ref PrivateDBSubnet2Id
+      Tags:
+        - Key: Name
+          Value: Project-DB-Subnet-Group
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # ----------------------------------------------------------
+  # DATABASE SECURITY GROUP
+  # ----------------------------------------------------------
+
+  RDSSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: 
+        "Restrict MySQL access to authorized application servers"
+      VpcId: !Ref VpcId
+
+      SecurityGroupIngress:
+
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref App1SecurityGroupId
+          Description: MySQL access from App Server 1
+
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref App2SecurityGroupId
+          Description: MySQL access from App Server 2
+
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref AutoScalingAppSecurityGroupId
+          Description: MySQL access from Auto Scaling instances
+
+      Tags:
+        - Key: Name
+          Value: Project-RDS-Security-Group
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # ----------------------------------------------------------
+  # MYSQL SECURITY PARAMETER GROUP
+  # ----------------------------------------------------------
+
+  MySQLParameterGroup:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: MySQL 8.4 security configuration
+      Family: mysql8.4
+      Parameters:
+        require_secure_transport: '1'
+      Tags:
+        - Key: Name
+          Value: Project-MySQL-Parameter-Group
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # ----------------------------------------------------------
+  # MYSQL RDS DATABASE INSTANCE
+  # ----------------------------------------------------------
+
+  MySQLDBInstance:
+    Type: AWS::RDS::DBInstance
+
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+
+    Properties:
+
+      DBInstanceIdentifier: !Ref DBInstanceIdentifier
+      DBName: !Ref DBName
+
+      Engine: mysql
+      EngineVersion: !Ref DBEngineVersion
+      DBInstanceClass: !Ref DBInstanceClass
+      EngineLifecycleSupport: open-source-rds-extended-support-disabled
+
+      MasterUsername: !Ref DBMasterUsername
+      MasterUserPassword: !Ref DBMasterPassword
+
+      AllocatedStorage: !Ref DBAllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      DBParameterGroupName: !Ref MySQLParameterGroup
+
+      VPCSecurityGroups:
+        - !Ref RDSSecurityGroup
+
+      Port: 3306
+      PubliclyAccessible: false
+      MultiAZ: false
+
+      BackupRetentionPeriod: 1
+      CopyTagsToSnapshot: true
+      DeleteAutomatedBackups: true
+
+      AutoMinorVersionUpgrade: true
+      AllowMajorVersionUpgrade: false
+
+      MonitoringInterval: 0
+      EnablePerformanceInsights: false
+      DatabaseInsightsMode: standard
+      EnableIAMDatabaseAuthentication: false
+
+      DeletionProtection: false
+
+      Tags:
+        - Key: Name
+          Value: Project-MySQL-Database
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Application
+          Value: Project-Web-App
+        - Key: Tier
+          Value: Database
+
+# ============================================================
+# OUTPUTS
+# ============================================================
+
+Outputs:
+
+  DBInstanceIdentifier:
+    Description: MySQL RDS database identifier
+    Value: !Ref MySQLDBInstance
+
+  DBEndpoint:
+    Description: Private MySQL database endpoint
+    Value: !GetAtt MySQLDBInstance.Endpoint.Address
+
+  DBPort:
+    Description: MySQL database connection port
+    Value: !GetAtt MySQLDBInstance.Endpoint.Port
+
+  DBName:
+    Description: Application database name
+    Value: !Ref DBName
+
+  DBSecurityGroupId:
+    Description: Dedicated RDS security group
+    Value: !Ref RDSSecurityGroup
+
+  DBSubnetGroupName:
+    Description: Private database subnet group
+    Value: !Ref DBSubnetGroup
+
+  DBParameterGroupName:
+    Description: MySQL security parameter group
+    Value: !Ref MySQLParameterGroup
+
+  DBEngineVersion:
+    Description: Requested MySQL engine version
+    Value: !Ref DBEngineVersion

@@ -1,0 +1,18 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: 'CloudFormation template to provision a development VPC'
+
+Resources:
+  DevVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: '172.16.0.0/16'
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: jotega-dev-vpc
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation

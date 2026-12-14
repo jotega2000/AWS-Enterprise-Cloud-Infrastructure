@@ -1,0 +1,96 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >
+  Secure Amazon S3 static website hosting provisioned using
+  AWS CloudFormation Infrastructure as Code (IaC), featuring
+  server-side encryption, enforced bucket ownership, restricted
+  public read access and static website endpoint configuration.
+
+Resources:
+
+  # ==========================================
+  # S3 Static Website Bucket
+  # ==========================================
+
+  S3Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: jotega-s3-bucket-yaml
+
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: error.html
+
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+
+      Tags:
+        - Key: Name
+          Value: Project-Static-Website
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Application
+          Value: Project-Web-App
+
+  # ==========================================
+  # Restricted Public Read Bucket Policy
+  # ==========================================
+
+  S3BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref S3Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowPublicReadWebsiteFiles
+            Effect: Allow
+            Principal: '*'
+            Action:
+              - s3:GetObject
+            Resource:
+              - !Sub '${S3Bucket.Arn}/index.html'
+              - !Sub '${S3Bucket.Arn}/error.html'
+
+# ==========================================
+# CloudFormation Outputs
+# ==========================================
+
+Outputs:
+
+  BucketName:
+    Description: Name of the S3 website bucket
+    Value: !Ref S3Bucket
+
+  BucketArn:
+    Description: ARN of the S3 website bucket
+    Value: !GetAtt S3Bucket.Arn
+
+  WebsiteURL:
+    Description: S3 static website endpoint
+    Value: !GetAtt S3Bucket.WebsiteURL
+
+  BucketRegionalDomainName:
+    Description: Regional domain name of the S3 bucket
+    Value: !GetAtt S3Bucket.RegionalDomainName
+
+
+       
+
+
+      

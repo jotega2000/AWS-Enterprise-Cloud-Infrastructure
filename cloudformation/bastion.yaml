@@ -1,0 +1,98 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >
+  Secure AWS Bastion Server deployment using CloudFormation
+  within an existing multi-AZ VPC architecture.
+
+Parameters:
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing VPC ID
+
+  PublicSubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Existing public subnet for the Bastion server
+
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: bastion
+    Description: Existing EC2 SSH key pair
+
+  SSHCidr:
+    Type: String
+    Description: Trusted public IPv4 address in CIDR notation
+
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+
+  BastionSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Restrict Bastion SSH access to trusted IP
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SSHCidr
+          Description: SSH from trusted public IP
+      Tags:
+        - Key: Name
+          Value: Bastion-SG
+
+  BastionInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref LatestAmiId
+      KeyName: !Ref KeyName
+
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: '0'
+          SubnetId: !Ref PublicSubnetId
+          GroupSet:
+            - !Ref BastionSecurityGroup
+
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+
+      Tags:
+        - Key: Name
+          Value: Bastion-Server
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+Outputs:
+
+  BastionInstanceId:
+    Description: Bastion EC2 instance ID
+    Value: !Ref BastionInstance
+
+  BastionPublicIP:
+    Description: Bastion public IPv4 address
+    Value: !GetAtt BastionInstance.PublicIp
+
+  BastionPrivateIP:
+    Description: Bastion private IPv4 address
+    Value: !GetAtt BastionInstance.PrivateIp
+
+  BastionSecurityGroupId:
+    Description: Bastion security group ID
+    Value: !Ref BastionSecurityGroup

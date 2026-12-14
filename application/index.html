@@ -1,0 +1,416 @@
+﻿
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="AWS Cloud Engineering portfolio demonstrating secure, scalable, multi-AZ infrastructure using AWS CloudFormation.">
+
+    <title>AWS Cloud Engineering Portfolio</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            line-height: 1.7;
+        }
+
+        header {
+            background: #020617;
+            border-bottom: 1px solid #334155;
+            padding: 20px 8%;
+            color: #ff9900;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+
+        .hero {
+            padding: 80px 8%;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+        }
+
+        .eyebrow {
+            color: #ff9900;
+            font-size: 14px;
+            letter-spacing: 2px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: clamp(32px, 5vw, 54px);
+            line-height: 1.2;
+            max-width: 950px;
+            margin-bottom: 25px;
+            color: #ffffff;
+        }
+
+        h2 {
+            font-size: 28px;
+            margin-bottom: 25px;
+            color: #ffffff;
+        }
+
+        .hero p {
+            max-width: 850px;
+            color: #94a3b8;
+            font-size: 18px;
+        }
+
+        section {
+            padding: 50px 8%;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 25px;
+        }
+
+        .card h3 {
+            color: #ff9900;
+            margin-bottom: 12px;
+        }
+
+        .card p {
+            color: #cbd5e1;
+            font-size: 15px;
+        }
+
+        .status {
+            display: inline-block;
+            margin-top: 15px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .complete {
+            background: #14532d;
+            color: #bbf7d0;
+        }
+
+        .pending {
+            background: #78350f;
+            color: #fde68a;
+        }
+
+        .metric {
+            text-align: center;
+        }
+
+        .metric strong {
+            display: block;
+            font-size: 38px;
+            color: #ff9900;
+        }
+
+        .security-list {
+            padding-left: 25px;
+        }
+
+        .security-list li {
+            margin-bottom: 12px;
+        }
+
+        .notice {
+            background: #1e293b;
+            border-left: 4px solid #ff9900;
+            padding: 25px;
+            margin-top: 25px;
+        }
+
+        .button {
+            display: inline-block;
+            margin-top: 25px;
+            padding: 12px 24px;
+            background: #ff9900;
+            color: #020617;
+            font-weight: bold;
+            text-decoration: none;
+            border-radius: 6px;
+        }
+
+        .button:hover {
+            background: #fbbf24;
+        }
+
+        footer {
+            background: #020617;
+            padding: 35px 8%;
+            text-align: center;
+            color: #94a3b8;
+            border-top: 1px solid #334155;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        AWS CLOUD ENGINEERING PORTFOLIO
+    </header>
+
+    <main>
+
+        <section class="hero">
+
+            <div class="eyebrow">
+                CLOUD ENGINEER ACADEMY | MODULES 5 &amp; 6
+            </div>
+
+            <h1>
+                Secure, Scalable and Highly Available
+                AWS Cloud Infrastructure
+            </h1>
+
+            <p>
+                A hands-on cloud engineering project demonstrating
+                multi-Availability Zone infrastructure, automated
+                provisioning, network security, application load
+                balancing, dynamic scaling and cloud storage using
+                AWS CloudFormation Infrastructure as Code.
+            </p>
+
+            <a class="button" href="#architecture">
+                Explore the Architecture
+            </a>
+
+        </section>
+
+        <section>
+
+            <h2>Validated Infrastructure Results</h2>
+
+            <div class="grid">
+
+                <div class="card metric">
+                    <strong>2</strong>
+                    Availability Zones
+                </div>
+
+                <div class="card metric">
+                    <strong>70%</strong>
+                    CPU Scaling Target
+                </div>
+
+                <div class="card metric">
+                    <strong>1 - 2</strong>
+                    Auto Scaling Capacity
+                </div>
+
+                <div class="card metric">
+                    <strong>3/3</strong>
+                    Healthy Targets After Scale-In
+                </div>
+
+            </div>
+
+        </section>
+
+        <section id="architecture">
+
+            <h2>Infrastructure Components</h2>
+
+            <div class="grid">
+
+                <article class="card">
+                    <h3>Amazon VPC</h3>
+                    <p>
+                        Multi-AZ network architecture with public,
+                        private application and database subnet
+                        designs, route tables and network segmentation.
+                    </p>
+                    <span class="status complete">Implemented</span>
+                </article>
+
+                <article class="card">
+                    <h3>Identity and Access Management</h3>
+                    <p>
+                        IAM user provisioning, policy configuration
+                        and investigation of organizational Service
+                        Control Policy restrictions.
+                    </p>
+                    <span class="status pending">
+                        Partially Implemented
+                    </span>
+                </article>
+
+                <article class="card">
+                    <h3>Amazon EC2</h3>
+                    <p>
+                        Private application servers running Amazon
+                        Linux 2023 with encrypted EBS volumes,
+                        IMDSv2 enforcement and Apache web servers.
+                    </p>
+                    <span class="status complete">Implemented</span>
+                </article>
+
+                <article class="card">
+                    <h3>Bastion Host</h3>
+                    <p>
+                        Controlled administrative SSH access to
+                        private EC2 instances without assigning
+                        public IP addresses to application servers.
+                    </p>
+                    <span class="status complete">Implemented</span>
+                </article>
+
+                <article class="card">
+                    <h3>Application Load Balancer</h3>
+                    <p>
+                        HTTP traffic distribution across healthy
+                        application targets deployed in multiple
+                        Availability Zones.
+                    </p>
+                    <span class="status complete">Validated</span>
+                </article>
+
+                <article class="card">
+                    <h3>EC2 Auto Scaling</h3>
+                    <p>
+                        Launch templates, automated Apache
+                        provisioning, instance replacement and
+                        CPU-based dynamic scale-out and scale-in.
+                    </p>
+                    <span class="status complete">Validated</span>
+                </article>
+
+                <article class="card">
+                    <h3>Amazon S3</h3>
+                    <p>
+                        Static website hosting with server-side
+                        encryption, enforced object ownership
+                        and restricted public read permissions.
+                    </p>
+                    <span class="status complete">Validated</span>
+                </article>
+
+                <article class="card">
+                    <h3>S3 Gateway Endpoint</h3>
+                    <p>
+                        Private connectivity to approved Amazon
+                        Linux package repositories through an
+                        S3 gateway endpoint.
+                    </p>
+                    <span class="status complete">Implemented</span>
+                </article>
+
+                <article class="card">
+                    <h3>Amazon RDS</h3>
+                    <p>
+                        Deployed MySQL 8.4.13 database with encrypted storage,
+                        TLS 1.3, verified server identity, private subnets and
+                        restricted security group access.
+                    </p>
+                    <span class="status complete">Validated</span>
+                </article>
+
+                <article class="card">
+                    <h3>AWS CloudFormation</h3>
+                    <p>
+                        Repeatable infrastructure provisioning
+                        using YAML templates, change sets,
+                        dependency management and rollback.
+                    </p>
+                    <span class="status complete">Implemented</span>
+                </article>
+
+            </div>
+
+        </section>
+
+        <section>
+
+            <h2>Security by Design</h2>
+
+            <div class="card">
+
+                <ul class="security-list">
+                    <li>Private EC2 application instances.</li>
+                    <li>Security group-based network segmentation.</li>
+                    <li>IMDSv2 enforcement in EC2 templates.</li>
+                    <li>Encrypted Amazon EBS storage.</li>
+                    <li>Restricted bastion-based SSH access.</li>
+                    <li>Private S3 gateway endpoint connectivity.</li>
+                    <li>IAM least-privilege principles.</li>
+                    <li>CloudFormation change set reviews.</li>
+                    <li>Infrastructure version control using Git.</li>
+                </ul>
+
+            </div>
+
+            <div class="notice">
+
+                <h3>Cloud Governance and Cost Management</h3>
+
+                <p>
+                    This project was developed within an AWS Free
+                    account plan. Organizational restrictions
+                    prevented certain IAM resources from being
+                    deployed. These limitations are documented
+                    rather than bypassed.
+                </p>
+
+                <p>
+                    This is an educational environment.
+                    Native S3 website hosting uses HTTP.
+                    A production deployment should use HTTPS
+                    and a private S3 origin with CloudFront.
+                </p>
+
+            </div>
+
+        </section>
+
+        <section>
+
+            <h2>Project Repository</h2>
+
+            <p>
+                Explore the Infrastructure as Code templates,
+                technical documentation and cloud engineering
+                projects on GitHub.
+            </p>
+
+            <a class="button"
+               href="https://github.com/jotega2000"
+               target="_blank"
+               rel="noopener noreferrer">
+                View GitHub Portfolio
+            </a>
+
+        </section>
+
+    </main>
+
+    <footer>
+
+        <p>AWS Cloud Engineering Portfolio | 2026</p>
+
+        <p>
+            CloudFormation &bull; Cloud Security &bull;
+            Infrastructure as Code &bull; Cloud Engineering
+        </p>
+
+    </footer>
+
+</body>
+</html>
+
+
+

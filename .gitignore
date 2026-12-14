@@ -1,0 +1,59 @@
+
+# AWS Enterprise Cloud Infrastructure
+# Repository security and exclusion rules
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Private keys and certificates
+*.pem
+*.key
+*.pfx
+*.p12
+*.ppk
+
+# AWS credentials and configuration
+.aws/
+credentials
+*credentials*
+*password*
+*secret*
+*.secret
+
+# CloudFormation deployment parameters
+*parameters.json
+*parameters.yaml
+*parameters.yml
+
+# Database exports
+*.sql
+*.dump
+*.sql.gz
+
+# Allow the verified educational SQL export
+!/sql/infrastructure_inventory.sql
+
+# Backup and temporary files
+*.bak
+*.backup
+*.tmp
+*.temp
+*.log
+*.swp
+
+# Python-generated files
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IDE and editor settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
